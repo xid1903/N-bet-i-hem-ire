@@ -1,25 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
-void main() => runApp(const NobetciHemsireApp());
-
-class NobetciHemsireApp extends StatelessWidget {
-  const NobetciHemsireApp({super.key});
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'Nöbetçi Hemşire',
-        theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
-        home: const AnaSayfa(),
-      );
-}
+void main() => runApp(const MaterialApp(home: AnaSayfa()));
 
 class Nobet {
-  final DateTime tarih;
+  final String isim;
+  final int gun;
   final int saat;
-  final bool riskli, gece, bayram;
-  Nobet(this.tarih, this.saat, this.riskli, this.gece, this.bayram);
+  Nobet(this.isim, this.gun, this.saat);
 }
 
 class AnaSayfa extends StatefulWidget {
@@ -29,48 +16,83 @@ class AnaSayfa extends StatefulWidget {
 }
 
 class _AnaSayfaState extends State<AnaSayfa> {
-  DateTime ay = DateTime(DateTime.now().year, DateTime.now().month);
-  final List<Nobet> nobetler = [];
-  final adController = TextEditingController();
-  bool kadrolu = true, lisans = true, okunuyor = false;
+  String tip = 'Kadrolu';
+  List<Nobet> liste = [];
 
-  double get saatUcreti {
-    if (kadrolu && lisans) return 156.37;
-    if (kadrolu) return 132.90;
-    if (lisans) return 134.29;
-    return 114.15;
-  }
-
-  double ucret(Nobet n) {
-    double u = saatUcreti * n.saat;
-    if (n.riskli) u *= 1.5;
-    if (n.gece) u *= 1.1;
-    if (n.bayram) u *= 1.25;
-    return u;
-  }
-
-  List<Nobet> get buAy => nobetler
-      .where((n) => n.tarih.year == ay.year && n.tarih.month == ay.month)
-      .toList();
-  int get toplamSaat => buAy.fold(0, (t, n) => t + n.saat);
-  double get toplamPara => buAy.fold(0, (t, n) => t + ucret(n));
-
-  Future<void> fotograftanEkle(ImageSource kaynak) async {
-    final foto = await ImagePicker().pickImage(source: kaynak);
-    if (foto == null) return;
-    setState(() => okunuyor = true);
-    final taniyici = TextRecognizer(script: TextRecognitionScript.latin);
-    final sonuc = await taniyici.processImage(InputImage.fromFilePath(foto.path));
-    await taniyici.close();
-    setState(() => okunuyor = false);
-    final bulunan = cizelgeyiCoz(sonuc.text);
-    if (!mounted) return;
-    if (bulunan.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Nöbet bulunamadı. Adını ve çizelgeyi kontrol et.')));
-      return;
+  List<Nobet> cizelgeyiCoz(String metin) {
+    List<Nobet> sonuc = [];
+    for (var satir in metin.split('\n')) {
+      var p = satir.trim().split(RegExp(r'\s+'));
+      if (p.length >= 3) {
+        sonuc.add(Nobet(p[0], int.tryParse(p[1]) ?? 1, int.tryParse(p[2]) ?? 8));
+      }
     }
-    onayEkrani(bulunan);
+    return sonuc;
   }
 
-  List<Nobet> cizelgeyiCoz(String met
+  void onayEkrani() {
+    final c = TextEditingController(text: 'Ayşe 1 16\nFatma 2 24');
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Çizelgeyi Onayla'),
+        content: TextField(controller: c, maxLines: 8),
+        actions: [
+          TextButton(
+            onPressed: () {
+              setState(() => liste = cizelgeyiCoz(c.text));
+              Navigator.pop(context);
+            },
+            child: const Text('Onayla'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    int toplam = liste.fold(0, (a, b) => a + b.saat);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Nöbetçi Hemşire')),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('Kadrolu'),
+                  selected: tip == 'Kadrolu',
+                  onSelected: (_) => setState(() => tip = 'Kadrolu'),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Sözleşmeli'),
+                  selected: tip == 'Sözleşmeli',
+                  onSelected: (_) => setState(() => tip = 'Sözleşmeli'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: onayEkrani,
+              child: const Text('Fotoğraftan Ekle'),
+            ),
+            const SizedBox(height: 16),
+            Text('Toplam mesai: $toplam saat'),
+            Expanded(
+              child: ListView.builder(
+                itemCount: liste.length,
+                itemBuilder: (_, i) => ListTile(
+                  title: Text(liste[i].isim),
+                  subtitle: Text('${liste[i].gun}. gün - ${liste[i].saat} saat'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
