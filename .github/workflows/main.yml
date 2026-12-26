@@ -1,0 +1,27 @@
+name: APK Olustur
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Projeyi olustur
+        run: |
+          flutter create --org com.nobetci --project-name nobetci_hemsire app
+          cp Lib/Main.dart app/lib/main.dart
+          cd app
+          flutter pub add image_picker google_mlkit_text_recognition
+          sed -i 's/android:label="nobetci_hemsire"/android:label="Nöbetçi Hemşire"/' android/app/src/main/AndroidManifest.xml
+      - name: APK derle
+        working-directory: app
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nobetci-hemsire-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
