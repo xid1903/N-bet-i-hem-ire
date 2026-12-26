@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const MyApp());
 
@@ -25,6 +27,9 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final nameCtrl = TextEditingController();
+  final dayRateCtrl = TextEditingController();
+  final nightRateCtrl = TextEditingController();
+  final unitCtrl = TextEditingController(text: '1');
   DateTime month = DateTime(2026, 12);
   final Map<int, String> shifts = {};
   String message = '';
@@ -37,19 +42,59 @@ class _HomePageState extends State<HomePage> {
     'İyi ki varsın, iyi ki bu mesleği seçmişsin.',
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    loadData();
+  }
+
+  String get monthKey => '${month.year}-${month.month}';
+
+  Future<void> loadData() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      nameCtrl.text = prefs.getString('name') ?? '';
+      dayRateCtrl.text = prefs.getString('dayRate') ?? '';
+      nightRateCtrl.text = prefs.getString('nightRate') ?? '';
+      unitCtrl.text = prefs.getString('unit') ?? '1';
+      final saved = prefs.getString('shifts-$monthKey');
+      shifts.clear();
+      if (saved != null) {
+        final map = jsonDecode(saved) as Map<String, dynamic>;
+        map.forEach((k, v) => shifts[int.parse(k)] = v.toString());
+      }
+    });
+  }
+
+  Future<void> saveData() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('name', nameCtrl.text);
+    await prefs.setString('dayRate', dayRateCtrl.text);
+    await prefs.setString('nightRate', nightRateCtrl.text);
+    await prefs.setString('unit', unitCtrl.text);
+    final map = shifts.map((k, v) => MapEntry(k.toString(), v));
+    await prefs.setString('shifts-$monthKey', jsonEncode(map));
+  }
+
   int get daysInMonth => DateTime(month.year, month.month + 1, 0).day;
   int count(String t) => shifts.values.where((e) => e == t).length;
-  int get totalHours => count('gunduz') * 8 + count('gece') * 16 + count('tam') * 24;
+  int get dayHours => count('gunduz') * 8 + count('tam') * 8;
+  int get nightHours => count('gece') * 16 + count('tam') * 16;
+  int get totalHours => dayHours + nightHours;
+
+  double parseNum(String s) => double.tryParse(s.replaceAll(',', '.')) ?? 0;
+  double get dayPay => dayHours * parseNum(dayRateCtrl.text) * parseNum(unitCtrl.text);
+  double get nightPay => nightHours * parseNum(nightRateCtrl.text) * parseNum(unitCtrl.text);
+  double get totalPay => dayPay + nightPay;
+
+  String money(double v) => '${v.toStringAsFixed(2).replaceAll('.', ',')} TL';
 
   String normalize(String s) {
     var t = s.toUpperCase()
-        .replaceAll('İ', 'I').replaceAll('İ', 'I')
-        .replaceAll('Ş', 'S').replaceAll('Ğ', 'G')
-        .replaceAll('Ü', 'U').replaceAll('Ö', 'O')
-        .replaceAll('Ç', 'C')
+        .replaceAll('İ', 'I').replaceAll('Ş', 'S').replaceAll('Ğ', 'G')
+        .replaceAll('Ü', 'U').replaceAll('Ö', 'O').replaceAll('Ç', 'C')
         .replaceAll('–', '-').replaceAll('—', '-');
-    t = t.replaceAll('O8', '08').replaceAll('L6', '16').replaceAll('I6', '16');
-    return t;
+    return t.replaceAll('O8', '08').replaceAll('L6', '16').replaceAll('I6', '16');
   }
 
   String? codeType(String c) {
@@ -62,16 +107,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> pickAndRead() async {
-    final picker = ImagePicker();
-    final file = await picker.pickImage(source: ImageSource.gallery);
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (file == null) return;
     setState(() => message = 'Okunuyor...');
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     final result = await recognizer.processImage(InputImage.fromFilePath(file.path));
     await recognizer.close();
     final text = normalize(result.text);
-
-    // 1) Gun numarali resim: "24 08-08" gibi
     final dayPattern = RegExp(r'\b([1-9]|[12][0-9]|3[01])\b[^\dA-Z]{0,12}(08\s*[-.]\s*08|08\s*[-.]\s*17|16\s*[-.]\s*08|8\s*[-.]\s*17|8\s*[-.]\s*8|N\s*\.?\s*I|BOS)');
     final dayMatches = dayPattern.allMatches(text).toList();
     if (dayMatches.length >= 10) {
@@ -85,12 +127,11 @@ class _HomePageState extends State<HomePage> {
             else { shifts[day] = type; }
           }
         }
-        message = '${shifts.length} gün okundu, kontrol et.';
+        message = '${shifts.length} gün okundu ve kaydedildi.';
       });
+      await saveData();
       return;
     }
-
-    // 2) Aylik liste: isimden sonraki kodlar
     final name = normalize(nameCtrl.text.trim());
     final firstName = name.isEmpty ? '' : name.split(' ').first;
     int start = firstName.isEmpty ? 0 : text.indexOf(firstName);
@@ -102,7 +143,7 @@ class _HomePageState extends State<HomePage> {
     final codePattern = RegExp(r'(08\s*[-.]\s*08|08\s*[-.]\s*17|16\s*[-.]\s*08|8\s*[-.]\s*17|N\s*\.?\s*I)');
     final codes = codePattern.allMatches(part).take(daysInMonth).toList();
     if (codes.isEmpty) {
-      setState(() => message = 'Satırın bulundu ama kodlar okunamadı. Daha düz ve yakın çek.');
+      setState(() => message = 'Satırın bulundu ama kodlar okunamadı.');
       return;
     }
     setState(() {
@@ -111,8 +152,9 @@ class _HomePageState extends State<HomePage> {
         final type = codeType(codes[i].group(1)!);
         if (type != null) shifts[i + 1] = type;
       }
-      message = '${codes.length} kod okundu. Boş gün varsa kayma olabilir, kontrol et.';
+      message = '${codes.length} kod okundu ve kaydedildi.';
     });
+    await saveData();
   }
 
   void tapDay(int day) {
@@ -124,6 +166,7 @@ class _HomePageState extends State<HomePage> {
       else if (cur == 'tam') { shifts[day] = 'izin'; }
       else { shifts.remove(day); }
     });
+    saveData();
   }
 
   Color colorOf(String? t) {
@@ -140,6 +183,18 @@ class _HomePageState extends State<HomePage> {
     if (t == 'tam') return '08-08';
     if (t == 'izin') return 'N.İ';
     return '';
+  }
+
+  Widget inputBox(TextEditingController c, String hint, {bool number = false}) {
+    return TextField(
+      controller: c,
+      keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+      onChanged: (_) { setState(() {}); saveData(); },
+      decoration: InputDecoration(
+        hintText: hint, filled: true, fillColor: Colors.white,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      ),
+    );
   }
 
   @override
@@ -177,23 +232,16 @@ class _HomePageState extends State<HomePage> {
               ]),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: nameCtrl,
-              decoration: InputDecoration(
-                hintText: 'Adın Soyadın (örn: Feride Bozkurt)',
-                filled: true, fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-              ),
-            ),
+            inputBox(nameCtrl, 'Adın Soyadın'),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
               child: Column(children: [
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => setState(() { month = DateTime(month.year, month.month - 1); shifts.clear(); })),
+                  IconButton(icon: const Icon(Icons.chevron_left), onPressed: () async { month = DateTime(month.year, month.month - 1); await loadData(); }),
                   Text('${monthNames[month.month - 1]} ${month.year}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => setState(() { month = DateTime(month.year, month.month + 1); shifts.clear(); })),
+                  IconButton(icon: const Icon(Icons.chevron_right), onPressed: () async { month = DateTime(month.year, month.month + 1); await loadData(); }),
                 ]),
                 const Row(children: [
                   Expanded(child: Center(child: Text('Pzt'))), Expanded(child: Center(child: Text('Sal'))),
@@ -203,8 +251,7 @@ class _HomePageState extends State<HomePage> {
                 ]),
                 const SizedBox(height: 8),
                 GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
+                  shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
                   itemCount: (firstWeekday - 1) + daysInMonth,
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisSpacing: 6, crossAxisSpacing: 6),
                   itemBuilder: (context, i) {
@@ -227,7 +274,6 @@ class _HomePageState extends State<HomePage> {
                 const Wrap(spacing: 12, children: [
                   Text('🟩 İzin'), Text('🟨 Gündüz 08-17'), Text('🟥 Gece 16-08'), Text('🟪 Tam 08-08'),
                 ]),
-                const Text('Güne basarak da değiştirebilirsin', style: TextStyle(color: Colors.grey, fontSize: 12)),
               ]),
             ),
             if (message.isNotEmpty) Padding(
@@ -235,16 +281,28 @@ class _HomePageState extends State<HomePage> {
               child: Text(message, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
             const SizedBox(height: 12),
+            const Text('Mesai Ücreti Ayarları', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: inputBox(dayRateCtrl, 'Gündüz saat TL', number: true)),
+              const SizedBox(width: 8),
+              Expanded(child: inputBox(nightRateCtrl, 'Gece saat TL', number: true)),
+              const SizedBox(width: 8),
+              Expanded(child: inputBox(unitCtrl, 'Birim katsayısı', number: true)),
+            ]),
+            const SizedBox(height: 12),
             GridView.count(
               shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
               crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 2.2,
               children: [
                 infoCard('Toplam Çalışma', '$totalHours saat'),
-                infoCard('Gündüz', '${count('gunduz')} gün'),
-                infoCard('Gece', '${count('gece')} nöbet'),
+                infoCard('Toplam Ücret', money(totalPay)),
+                infoCard('Gündüz', '${count('gunduz')} gün - $dayHours saat'),
+                infoCard('Gündüz Ücreti', money(dayPay)),
+                infoCard('Gece', '${count('gece')} nöbet - $nightHours saat'),
+                infoCard('Gece Ücreti', money(nightPay)),
                 infoCard('Tam Gün 08-08', '${count('tam')} nöbet'),
                 infoCard('İzin / N.İ', '${count('izin')} gün'),
-                infoCard('Toplam Nöbet', '${count('gece') + count('tam')}'),
               ],
             ),
             const SizedBox(height: 16),
@@ -266,7 +324,7 @@ class _HomePageState extends State<HomePage> {
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
         Text(title, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-        Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
       ]),
     );
   }
