@@ -120,4 +120,154 @@ class _HomePageState extends State<HomePage> {
       final cur = shifts[day];
       if (cur == null) { shifts[day] = 'gunduz'; }
       else if (cur == 'gunduz') { shifts[day] = 'gece'; }
-      else if (cur == 'gece') { shifts[day]
+      else if (cur == 'gece') { shifts[day] = 'tam'; }
+      else if (cur == 'tam') { shifts[day] = 'izin'; }
+      else { shifts.remove(day); }
+    });
+  }
+
+  Color colorOf(String? t) {
+    if (t == 'gunduz') return Colors.amber.shade300;
+    if (t == 'gece') return Colors.red.shade400;
+    if (t == 'tam') return Colors.purple.shade300;
+    if (t == 'izin') return Colors.green.shade300;
+    return Colors.grey.shade100;
+  }
+
+  String labelOf(String? t) {
+    if (t == 'gunduz') return '08-17';
+    if (t == 'gece') return '16-08';
+    if (t == 'tam') return '08-08';
+    if (t == 'izin') return 'N.İ';
+    return '';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final firstWeekday = DateTime(month.year, month.month, 1).weekday;
+    final quote = quotes[DateTime.now().day % quotes.length];
+    const monthNames = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+    return Scaffold(
+      backgroundColor: const Color(0xFFF2F5F7),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(color: Colors.teal, borderRadius: BorderRadius.circular(20)),
+              child: Row(children: [
+                const CircleAvatar(backgroundColor: Colors.white, child: Icon(Icons.local_hospital, color: Colors.teal)),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Nöbetçi Hemşire', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                  Text('${monthNames[month.month - 1]} ${month.year} - Acil Servis', style: const TextStyle(color: Colors.white70)),
+                ])),
+                const Icon(Icons.notifications, color: Colors.white),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: Colors.pink.shade50, borderRadius: BorderRadius.circular(16)),
+              child: Row(children: [
+                const Icon(Icons.favorite, color: Colors.pink),
+                const SizedBox(width: 10),
+                Expanded(child: Text(quote, style: const TextStyle(fontStyle: FontStyle.italic))),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: nameCtrl,
+              decoration: InputDecoration(
+                hintText: 'Adın Soyadın (örn: Feride Bozkurt)',
+                filled: true, fillColor: Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+              child: Column(children: [
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => setState(() { month = DateTime(month.year, month.month - 1); shifts.clear(); })),
+                  Text('${monthNames[month.month - 1]} ${month.year}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => setState(() { month = DateTime(month.year, month.month + 1); shifts.clear(); })),
+                ]),
+                const Row(children: [
+                  Expanded(child: Center(child: Text('Pzt'))), Expanded(child: Center(child: Text('Sal'))),
+                  Expanded(child: Center(child: Text('Çar'))), Expanded(child: Center(child: Text('Per'))),
+                  Expanded(child: Center(child: Text('Cum'))), Expanded(child: Center(child: Text('Cmt'))),
+                  Expanded(child: Center(child: Text('Paz'))),
+                ]),
+                const SizedBox(height: 8),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: (firstWeekday - 1) + daysInMonth,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisSpacing: 6, crossAxisSpacing: 6),
+                  itemBuilder: (context, i) {
+                    if (i < firstWeekday - 1) return const SizedBox();
+                    final day = i - (firstWeekday - 2);
+                    final t = shifts[day];
+                    return GestureDetector(
+                      onTap: () => tapDay(day),
+                      child: Container(
+                        decoration: BoxDecoration(color: colorOf(t), borderRadius: BorderRadius.circular(10)),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Text('$day', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          Text(labelOf(t), style: const TextStyle(fontSize: 8)),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                const Wrap(spacing: 12, children: [
+                  Text('🟩 İzin'), Text('🟨 Gündüz 08-17'), Text('🟥 Gece 16-08'), Text('🟪 Tam 08-08'),
+                ]),
+                const Text('Güne basarak da değiştirebilirsin', style: TextStyle(color: Colors.grey, fontSize: 12)),
+              ]),
+            ),
+            if (message.isNotEmpty) Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(message, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(height: 12),
+            GridView.count(
+              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 2.2,
+              children: [
+                infoCard('Toplam Çalışma', '$totalHours saat'),
+                infoCard('Gündüz', '${count('gunduz')} gün'),
+                infoCard('Gece', '${count('gece')} nöbet'),
+                infoCard('Tam Gün 08-08', '${count('tam')} nöbet'),
+                infoCard('İzin / N.İ', '${count('izin')} gün'),
+                infoCard('Toplam Nöbet', '${count('gece') + count('tam')}'),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: pickAndRead,
+              icon: const Icon(Icons.photo_library),
+              label: const Text('Fotoğraftan Ekle'),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.teal, foregroundColor: Colors.white, padding: const EdgeInsets.all(16)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget infoCard(String title, String value) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+        Text(title, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+        Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      ]),
+    );
+  }
+}
