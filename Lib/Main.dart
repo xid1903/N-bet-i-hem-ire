@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 void main() => runApp(const MaterialApp(home: AnaSayfa()));
 
@@ -30,13 +32,13 @@ class _AnaSayfaState extends State<AnaSayfa> {
     return sonuc;
   }
 
-  void onayEkrani() {
-    final c = TextEditingController(text: 'Ayşe 1 16\nFatma 2 24');
+  void onayEkrani(String metin) {
+    final c = TextEditingController(text: metin);
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Çizelgeyi Onayla'),
-        content: TextField(controller: c, maxLines: 8),
+        content: TextField(controller: c, maxLines: 10),
         actions: [
           TextButton(
             onPressed: () {
@@ -48,6 +50,15 @@ class _AnaSayfaState extends State<AnaSayfa> {
         ],
       ),
     );
+  }
+
+  Future<void> fotografEkle() async {
+    final secim = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (secim == null) return;
+    final taniyici = TextRecognizer(script: TextRecognitionScript.latin);
+    final sonuc = await taniyici.processImage(InputImage.fromFilePath(secim.path));
+    await taniyici.close();
+    onayEkrani(sonuc.text.isEmpty ? 'Yazı okunamadı' : sonuc.text);
   }
 
   @override
@@ -76,8 +87,13 @@ class _AnaSayfaState extends State<AnaSayfa> {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: onayEkrani,
+              onPressed: fotografEkle,
               child: const Text('Fotoğraftan Ekle'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => onayEkrani(''),
+              child: const Text('Elle Ekle'),
             ),
             const SizedBox(height: 16),
             Text('Toplam mesai: $toplam saat'),
