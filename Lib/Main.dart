@@ -1,114 +1,28 @@
+
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
-void main() => runApp(const MaterialApp(home: AnaSayfa()));
+void main() => runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: AnaSayfa()));
 
-class Nobet {
-  final String isim;
-  final int gun;
-  final int saat;
-  Nobet(this.isim, this.gun, this.saat);
-}
-
-class AnaSayfa extends StatefulWidget {
+class AnaSayfa extends StatelessWidget {
   const AnaSayfa({super.key});
-  @override
-  State<AnaSayfa> createState() => _AnaSayfaState();
-}
 
-class _AnaSayfaState extends State<AnaSayfa> {
-  String tip = 'Kadrolu';
-  List<Nobet> liste = [];
+  // Gün: kod  (fotoğraftan okunan buraya gelecek)
+  static const cizelge = <int, String>{
+    1: '08-17', 2: '16-08', 3: 'N.İ', 4: '08-17', 5: '08-08',
+    6: 'N.İ', 7: 'Y.İ', 8: 'Y.İ', 9: '16-08', 10: '08-17',
+    11: 'R', 12: '08-17', 13: '16-08', 14: 'N.İ', 15: '08-17',
+    16: '08-17', 17: '16-08', 18: 'E.İ', 19: '08-17', 20: '08-08',
+    21: 'N.İ', 22: '08-17', 23: '16-08', 24: '08-17', 25: 'Y.İ',
+    26: '08-17', 27: '16-08', 28: 'N.İ', 29: '08-17', 30: '08-17', 31: '16-08',
+  };
 
-  List<Nobet> cizelgeyiCoz(String metin) {
-    List<Nobet> sonuc = [];
-    for (var satir in metin.split('\n')) {
-      var p = satir.trim().split(RegExp(r'\s+'));
-      if (p.length >= 3) {
-        sonuc.add(Nobet(p[0], int.tryParse(p[1]) ?? 1, int.tryParse(p[2]) ?? 8));
-      }
-    }
-    return sonuc;
-  }
+  bool izinMi(String k) => ['N.İ', 'Y.İ', 'R', 'E.İ'].contains(k);
 
-  void onayEkrani(String metin) {
-    final c = TextEditingController(text: metin);
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Çizelgeyi Onayla'),
-        content: TextField(controller: c, maxLines: 10),
-        actions: [
-          TextButton(
-            onPressed: () {
-              setState(() => liste = cizelgeyiCoz(c.text));
-              Navigator.pop(context);
-            },
-            child: const Text('Onayla'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> fotografEkle() async {
-    final secim = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (secim == null) return;
-    final taniyici = TextRecognizer(script: TextRecognitionScript.latin);
-    final sonuc = await taniyici.processImage(InputImage.fromFilePath(secim.path));
-    await taniyici.close();
-    onayEkrani(sonuc.text.isEmpty ? 'Yazı okunamadı' : sonuc.text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    int toplam = liste.fold(0, (a, b) => a + b.saat);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Nöbetçi Hemşire')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('Kadrolu'),
-                  selected: tip == 'Kadrolu',
-                  onSelected: (_) => setState(() => tip = 'Kadrolu'),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Sözleşmeli'),
-                  selected: tip == 'Sözleşmeli',
-                  onSelected: (_) => setState(() => tip = 'Sözleşmeli'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: fotografEkle,
-              child: const Text('Fotoğraftan Ekle'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => onayEkrani(''),
-              child: const Text('Elle Ekle'),
-            ),
-            const SizedBox(height: 16),
-            Text('Toplam mesai: $toplam saat'),
-            Expanded(
-              child: ListView.builder(
-                itemCount: liste.length,
-                itemBuilder: (_, i) => ListTile(
-                  title: Text(liste[i].isim),
-                  subtitle: Text('${liste[i].gun}. gün - ${liste[i].saat} saat'),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+  Widget gunKutusu(int gun) {
+    final kod = cizelge[gun] ?? '';
+    Color renk;
+    if (izinMi(kod)) {
+      renk = Colors.green.shade400;
+    } else if (kod.startsWith('16-08')) {
+      renk = Colors.red.shade400;
+    } else if (kod.startsWith('08-
